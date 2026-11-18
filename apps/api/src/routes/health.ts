@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { checkDatabase } from '../db/client.js';
 import { checkAuth } from '../middleware/auth.js';
 import type { HealthResponse } from '@kinova/shared';
@@ -10,7 +10,7 @@ const router = Router();
  * Public endpoint — no auth required.
  * Reports API status, database connectivity, and auth configuration.
  */
-router.get('/health', async (_req, res) => {
+router.get('/health', async (_req: Request, res: Response): Promise<void> => {
   const [dbOk, authOk] = await Promise.all([checkDatabase(), checkAuth()]);
 
   const health: HealthResponse = {

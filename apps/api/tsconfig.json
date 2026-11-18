@@ -5,7 +5,8 @@
     "rootDir": "./src",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "noEmit": false
+    "noEmit": false,
+    "types": ["node"]
   },
   "include": ["src"]
 }

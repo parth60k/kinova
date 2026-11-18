@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import healthRouter from './routes/health.js';
@@ -42,7 +42,7 @@ app.use(meRouter);
 // ---------------------------------------------------------------------------
 // 404 fallback
 // ---------------------------------------------------------------------------
-app.use((_req, res) => {
+app.use((_req: Request, res: Response) => {
   res.status(404).json({
     success: false,
     error: { code: 'NOT_FOUND', message: 'Endpoint not found' },

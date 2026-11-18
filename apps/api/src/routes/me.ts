@@ -1,5 +1,5 @@
-import { Router } from 'express';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
+import { Router, type Request, type Response } from 'express';
+import { requireAuth } from '../middleware/auth.js';
 import { pool } from '../db/client.js';
 import type { MeResponse } from '@kinova/shared';
 
@@ -11,8 +11,16 @@ const router = Router();
  * Returns the authenticated user's info and app user record if it exists.
  * Creates an app user record on first authenticated request (auto-provision).
  */
-router.get('/api/me', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+router.get('/api/me', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const user = req.user;
+
+  if (!user) {
+    res.status(401).json({
+      success: false,
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+    });
+    return;
+  }
 
   try {
     // Try to find existing app user

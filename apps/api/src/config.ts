@@ -22,15 +22,17 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error('❌ Invalid environment variables:');
   console.error(parsed.error.flatten().fieldErrors);
-  process.exit(1);
+  throw new Error(`Invalid environment variables: ${JSON.stringify(parsed.error.flatten().fieldErrors)}`);
 }
 
+const env = parsed.data;
+
 export const config = {
-  port: parsed.data.PORT,
-  supabaseUrl: parsed.data.SUPABASE_URL,
-  supabaseAnonKey: parsed.data.SUPABASE_ANON_KEY,
-  supabaseServiceRoleKey: parsed.data.SUPABASE_SERVICE_ROLE_KEY,
-  databaseUrl: parsed.data.DATABASE_URL,
-  corsOrigin: parsed.data.CORS_ORIGIN,
+  port: env.PORT,
+  supabaseUrl: env.SUPABASE_URL,
+  supabaseAnonKey: env.SUPABASE_ANON_KEY,
+  supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+  databaseUrl: env.DATABASE_URL,
+  corsOrigin: env.CORS_ORIGIN,
   isProduction: process.env.NODE_ENV === 'production',
 } as const;

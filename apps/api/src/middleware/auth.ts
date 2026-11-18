@@ -2,16 +2,30 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import type { Request, Response, NextFunction } from 'express';
 
+// Extend Express Request interface to include authenticated user
+declare global {
+  namespace Express {
+    interface Request {
+      user?: {
+        id: string;
+        email?: string;
+      };
+    }
+  }
+}
+
 // Admin client for server-side token verification
 const supabaseAdmin = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+export interface AuthenticatedUser {
+  id: string;
+  email?: string;
+}
+
 export interface AuthenticatedRequest extends Request {
-  user?: {
-    id: string;
-    email?: string;
-  };
+  user?: AuthenticatedUser;
 }
 
 /**
@@ -24,7 +38,7 @@ export interface AuthenticatedRequest extends Request {
  * Returns 401 if token is missing, invalid, or expired.
  */
 export async function requireAuth(
-  req: AuthenticatedRequest,
+  req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
