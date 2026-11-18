@@ -9,32 +9,25 @@ const app = express();
 // ---------------------------------------------------------------------------
 // Middleware
 // ---------------------------------------------------------------------------
-const allowedOrigins = config.corsOrigin.split(',').map(o => o.trim());
+// Parse explicitly configured origins, trimming whitespace and trailing slashes.
+// Wildcards ('*') are strictly excluded to ensure only explicitly allowed origins match.
+const allowedOrigins = config.corsOrigin
+  .split(',')
+  .map(o => o.trim().replace(/\/$/, ''))
+  .filter(o => o.length > 0 && o !== '*');
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow non-browser requests (tools, curl, server-to-server)
+    // Allow non-browser requests (tools, curl, health checks, server-to-server)
     if (!origin) return callback(null, true);
 
-    // If wildcard '*' is specified, dynamically reflect origin for credentials support
-    if (allowedOrigins.includes('*')) {
-      return callback(null, origin);
+    const normalizedOrigin = origin.replace(/\/$/, '');
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
     }
 
-    // Check exact match or Cloudflare Pages domains
-    if (
-      allowedOrigins.includes(origin) ||
-      (origin.endsWith('.pages.dev') && allowedOrigins.some(ao => ao.includes('pages.dev')))
-    ) {
-      return callback(null, origin);
-    }
-
-    // Allow localhost in non-production
-    if (!config.isProduction && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
-      return callback(null, origin);
-    }
-
-    return callback(new Error(`Origin ${origin} not allowed by CORS`));
+    // Origin not in the explicitly configured list
+    return callback(null, false);
   },
   credentials: true,
 }));
@@ -59,8 +52,9 @@ app.use((_req, res) => {
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
-app.listen(config.port, () => {
-  console.log(`✅ Kinova API listening on port ${config.port}`);
+const host = '0.0.0.0';
+app.listen(config.port, host, () => {
+  console.log(`✅ Kinova API listening on ${host}:${config.port}`);
   console.log(`   Health: http://localhost:${config.port}/health`);
   console.log(`   Environment: ${config.isProduction ? 'production' : 'development'}`);
 });

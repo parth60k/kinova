@@ -8,7 +8,7 @@ export const pool = new Pool({
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
-  ssl: config.isProduction ? { rejectUnauthorized: false } : undefined,
+  ssl: config.databaseUrl.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,
 });
 
 /** Test database connectivity. Returns true if connected. */

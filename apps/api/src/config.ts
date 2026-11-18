@@ -9,7 +9,7 @@ const __dirname = dirname(__filename);
 dotenv.config({ path: resolve(__dirname, '../../../.env') });
 
 const envSchema = z.object({
-  PORT: z.string().default('3001'),
+  PORT: z.coerce.number().int().positive().default(3001),
   SUPABASE_URL: z.string().url(),
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
@@ -26,7 +26,7 @@ if (!parsed.success) {
 }
 
 export const config = {
-  port: parseInt(parsed.data.PORT, 10),
+  port: parsed.data.PORT,
   supabaseUrl: parsed.data.SUPABASE_URL,
   supabaseAnonKey: parsed.data.SUPABASE_ANON_KEY,
   supabaseServiceRoleKey: parsed.data.SUPABASE_SERVICE_ROLE_KEY,
