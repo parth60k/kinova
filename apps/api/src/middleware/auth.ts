@@ -9,19 +9,23 @@ declare global {
       user?: {
         id: string;
         email?: string;
+        emailConfirmedAt?: string | null;
+        lastSignInAt?: string;
       };
     }
   }
 }
 
 // Admin client for server-side token verification
-const supabaseAdmin = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+export const supabaseAdmin = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
 export interface AuthenticatedUser {
   id: string;
   email?: string;
+  emailConfirmedAt?: string | null;
+  lastSignInAt?: string;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -68,6 +72,8 @@ export async function requireAuth(
     req.user = {
       id: data.user.id,
       email: data.user.email,
+      emailConfirmedAt: data.user.email_confirmed_at || (data.user as any).confirmed_at || null,
+      lastSignInAt: data.user.last_sign_in_at,
     };
 
     next();

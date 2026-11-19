@@ -3,6 +3,11 @@ import cors from 'cors';
 import { config } from './config.js';
 import healthRouter from './routes/health.js';
 import meRouter from './routes/me.js';
+import circlesRouter from './routes/circles.js';
+import membersRouter from './routes/members.js';
+import invitationsRouter from './routes/invitations.js';
+import transfersRouter from './routes/transfers.js';
+import authRouter from './routes/auth.js';
 
 const app = express();
 
@@ -38,6 +43,11 @@ app.use(express.json({ limit: '1mb' }));
 // ---------------------------------------------------------------------------
 app.use(healthRouter);
 app.use(meRouter);
+app.use(circlesRouter);
+app.use(membersRouter);
+app.use(invitationsRouter);
+app.use(transfersRouter);
+app.use(authRouter);
 
 // ---------------------------------------------------------------------------
 // 404 fallback

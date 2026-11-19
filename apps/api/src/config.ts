@@ -15,6 +15,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   DATABASE_URL: z.string().min(1),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  REAUTH_HMAC_SECRET: z.string().min(32, 'REAUTH_HMAC_SECRET must be at least 32 characters'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -34,5 +35,6 @@ export const config = {
   supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
   databaseUrl: env.DATABASE_URL,
   corsOrigin: env.CORS_ORIGIN,
+  reauthHmacSecret: env.REAUTH_HMAC_SECRET,
   isProduction: process.env.NODE_ENV === 'production',
 } as const;
