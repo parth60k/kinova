@@ -1,4 +1,4 @@
-# Kinova
+# Kinova.
 
 **WhatsApp-first family care coordination platform.**
 
