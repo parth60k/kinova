@@ -22,14 +22,19 @@ export type CircleAction =
   | 'view_circle_audit'
   | 'view_own_audit'
   | 'view_recipient_access_audit'
-  | 'edit_circle';
+  | 'edit_circle'
+  | 'manage_medications'
+  | 'view_medications'
+  | 'confirm_dose'
+  | 'manage_tasks'
+  | 'complete_task';
 
 /**
  * Strict role-to-action permission matrix based on PRD §5 & §8.
  *
  * Scoping rules:
- * - OWNER: Full administrative control of circle, members, settings, and full audit logs.
- * - FAMILY_MEMBER: Read-only access to general circle info and family roster. Can accept/reject ownership transfer offers. Can view only their own audit actions.
+ * - OWNER: Full administrative control of circle, members, settings, medication schedules, care tasks, and full audit logs.
+ * - FAMILY_MEMBER: Read-only access to general circle info, caregiver roster, and assigned care/confirmation duties.
  * - HELPER: Sees only assigned doses/tasks and minimum medication information. Does not browse member directories or audit logs.
  * - RECIPIENT: Own care information. Sees care circle roster. Controls private records and views own private-record access audit.
  */
@@ -51,6 +56,11 @@ export const CIRCLE_PERMISSIONS: Record<CircleRole, Record<CircleAction, boolean
     view_own_audit: true,
     view_recipient_access_audit: false, // Recipient-private access is controlled strictly by RECIPIENT (PRD §7.7)
     edit_circle: true,
+    manage_medications: true,
+    view_medications: true,
+    confirm_dose: true,
+    manage_tasks: true,
+    complete_task: true,
   },
   FAMILY_MEMBER: {
     manage_members: false,
@@ -69,6 +79,11 @@ export const CIRCLE_PERMISSIONS: Record<CircleRole, Record<CircleAction, boolean
     view_own_audit: true, // PRD §8: "Own actions"
     view_recipient_access_audit: false,
     edit_circle: false,
+    manage_medications: false,
+    view_medications: true,
+    confirm_dose: true,
+    manage_tasks: false,
+    complete_task: true,
   },
   HELPER: {
     manage_members: false,
@@ -87,6 +102,11 @@ export const CIRCLE_PERMISSIONS: Record<CircleRole, Record<CircleAction, boolean
     view_own_audit: false,
     view_recipient_access_audit: false,
     edit_circle: false,
+    manage_medications: false,
+    view_medications: true,
+    confirm_dose: true,
+    manage_tasks: false,
+    complete_task: true,
   },
   RECIPIENT: {
     manage_members: false,
@@ -105,6 +125,11 @@ export const CIRCLE_PERMISSIONS: Record<CircleRole, Record<CircleAction, boolean
     view_own_audit: true,
     view_recipient_access_audit: true, // PRD §7.7 & §8: Recipient accesses private-record access audit
     edit_circle: false,
+    manage_medications: false,
+    view_medications: true,
+    confirm_dose: false,
+    manage_tasks: false,
+    complete_task: true,
   },
 };
 
@@ -139,5 +164,10 @@ export function getRoleCapabilities(role: CircleRole): CircleCapabilities {
     canViewOwnAudit: can(role, 'view_own_audit'),
     canViewRecipientAudit: can(role, 'view_recipient_access_audit'),
     canEditCircle: can(role, 'edit_circle'),
+    canManageMedications: can(role, 'manage_medications'),
+    canViewMedications: can(role, 'view_medications'),
+    canConfirmDose: can(role, 'confirm_dose'),
+    canManageTasks: can(role, 'manage_tasks'),
+    canCompleteTask: can(role, 'complete_task'),
   };
 }

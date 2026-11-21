@@ -5,7 +5,11 @@
 // ============================================================================
 
 import { z } from 'zod';
-import { INVITABLE_ROLES } from './types.js';
+import {
+  INVITABLE_ROLES,
+  CONFIRMABLE_DOSE_STATES,
+  TASK_PRIORITIES,
+} from './types.js';
 
 /**
  * Validation for creating a new care circle.
@@ -130,3 +134,323 @@ export const CancelOwnershipTransferSchema = z
   })
   .strict();
 export type CancelOwnershipTransferInput = z.infer<typeof CancelOwnershipTransferSchema>;
+
+// ============================================================================
+// Phase 3: Medication Schedules & Dose Tracking Schemas (PRD §7.3, §8)
+// ============================================================================
+
+const TIME_OF_DAY_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Validation for creating a medication schedule (PRD §7.3, §8).
+ * Only Circle Owner has permission to create medication schedules.
+ */
+export const CreateMedicationScheduleSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Medication name is required')
+      .max(100, 'Medication name cannot exceed 100 characters'),
+    dosage: z
+      .string()
+      .trim()
+      .min(1, 'Dosage is required (e.g., 50mg, 1 tablet)')
+      .max(100, 'Dosage cannot exceed 100 characters'),
+    frequency: z
+      .string()
+      .trim()
+      .min(1, 'Frequency is required')
+      .max(50, 'Frequency cannot exceed 50 characters'),
+    timesOfDay: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(TIME_OF_DAY_REGEX, 'Each time must be in 24-hour HH:MM format')
+      )
+      .min(1, 'At least one scheduled time of day is required')
+      .max(24, 'Cannot schedule more than 24 doses per day')
+      .refine(
+        (times) => new Set(times).size === times.length,
+        'Duplicate dose times are not permitted'
+      ),
+    instructions: z
+      .string()
+      .trim()
+      .max(500, 'Instructions cannot exceed 500 characters')
+      .optional()
+      .nullable(),
+    assignedMemberId: z
+      .string()
+      .uuid('Assigned member must be a valid user UUID')
+      .optional()
+      .nullable(),
+    recipientUserId: z
+      .string()
+      .uuid('Recipient must be a valid user UUID')
+      .optional()
+      .nullable(),
+    startDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'Start date must be in YYYY-MM-DD format'),
+    endDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'End date must be in YYYY-MM-DD format')
+      .optional()
+      .nullable(),
+  })
+  .strict()
+  .refine(
+    (data) => {
+      if (data.endDate && data.startDate) {
+        return data.endDate >= data.startDate;
+      }
+      return true;
+    },
+    {
+      message: 'End date cannot be earlier than start date',
+      path: ['endDate'],
+    }
+  );
+export type CreateMedicationScheduleInput = z.infer<typeof CreateMedicationScheduleSchema>;
+
+/**
+ * Validation for updating an existing medication schedule (PRD §7.3, §8).
+ * Only Circle Owner has permission to update schedules.
+ */
+export const UpdateMedicationScheduleSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Medication name is required')
+      .max(100, 'Medication name cannot exceed 100 characters')
+      .optional(),
+    dosage: z
+      .string()
+      .trim()
+      .min(1, 'Dosage is required')
+      .max(100, 'Dosage cannot exceed 100 characters')
+      .optional(),
+    frequency: z
+      .string()
+      .trim()
+      .min(1, 'Frequency is required')
+      .max(50, 'Frequency cannot exceed 50 characters')
+      .optional(),
+    timesOfDay: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(TIME_OF_DAY_REGEX, 'Each time must be in 24-hour HH:MM format')
+      )
+      .min(1, 'At least one scheduled time of day is required')
+      .max(24, 'Cannot schedule more than 24 doses per day')
+      .refine(
+        (times) => new Set(times).size === times.length,
+        'Duplicate dose times are not permitted'
+      )
+      .optional(),
+    instructions: z
+      .string()
+      .trim()
+      .max(500, 'Instructions cannot exceed 500 characters')
+      .optional()
+      .nullable(),
+    assignedMemberId: z
+      .string()
+      .uuid('Assigned member must be a valid user UUID')
+      .optional()
+      .nullable(),
+    recipientUserId: z
+      .string()
+      .uuid('Recipient must be a valid user UUID')
+      .optional()
+      .nullable(),
+    startDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'Start date must be in YYYY-MM-DD format')
+      .optional(),
+    endDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'End date must be in YYYY-MM-DD format')
+      .optional()
+      .nullable(),
+    status: z.enum(['ACTIVE', 'ARCHIVED']).optional(),
+  })
+  .strict()
+  .refine(
+    (data) => {
+      if (data.endDate && data.startDate) {
+        return data.endDate >= data.startDate;
+      }
+      return true;
+    },
+    {
+      message: 'End date cannot be earlier than start date',
+      path: ['endDate'],
+    }
+  );
+export type UpdateMedicationScheduleInput = z.infer<typeof UpdateMedicationScheduleSchema>;
+
+/**
+ * Validation for confirming a dose instance (PRD §7.3, §8).
+ * Confirmation is accepted from assignee, active escalation target, or Owner.
+ * Cannot confirm as SCHEDULED, REMINDED, or UNCONFIRMED (system states).
+ */
+export const ConfirmDoseSchema = z
+  .object({
+    status: z.enum(CONFIRMABLE_DOSE_STATES, {
+      errorMap: () => ({
+        message: 'Status must be TAKEN, SKIPPED, or NEEDS_ASSISTANCE',
+      }),
+    }),
+    notes: z
+      .string()
+      .trim()
+      .max(500, 'Confirmation notes cannot exceed 500 characters')
+      .optional()
+      .nullable(),
+    isOnBehalf: z.boolean().optional(),
+  })
+  .strict();
+export type ConfirmDoseInput = z.infer<typeof ConfirmDoseSchema>;
+
+// ============================================================================
+// Phase 3: Care Tasks Schemas (PRD §7.4, §8)
+// ============================================================================
+
+/**
+ * Validation for creating a care task (PRD §7.4, §8).
+ * Only Circle Owner can create and assign care tasks.
+ */
+export const CreateCareTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Task title is required')
+      .max(200, 'Task title cannot exceed 200 characters'),
+    description: z
+      .string()
+      .trim()
+      .max(2000, 'Description cannot exceed 2000 characters')
+      .optional()
+      .nullable(),
+    dueDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'Due date must be in YYYY-MM-DD format'),
+    dueTime: z
+      .string()
+      .trim()
+      .regex(TIME_OF_DAY_REGEX, 'Due time must be in 24-hour HH:MM format')
+      .optional()
+      .nullable(),
+    priority: z
+      .enum(TASK_PRIORITIES, {
+        errorMap: () => ({
+          message: 'Priority must be LOW, MEDIUM, HIGH, or URGENT',
+        }),
+      })
+      .default('MEDIUM'),
+    assignedMemberId: z
+      .string()
+      .uuid('Assigned member must be a valid user UUID')
+      .optional()
+      .nullable(),
+  })
+  .strict();
+export type CreateCareTaskInput = z.infer<typeof CreateCareTaskSchema>;
+
+/**
+ * Validation for updating a care task (PRD §7.4, §8).
+ * Only Circle Owner can edit task parameters or cancel/archive.
+ */
+export const UpdateCareTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Task title is required')
+      .max(200, 'Task title cannot exceed 200 characters')
+      .optional(),
+    description: z
+      .string()
+      .trim()
+      .max(2000, 'Description cannot exceed 2000 characters')
+      .optional()
+      .nullable(),
+    dueDate: z
+      .string()
+      .trim()
+      .regex(DATE_REGEX, 'Due date must be in YYYY-MM-DD format')
+      .optional(),
+    dueTime: z
+      .string()
+      .trim()
+      .regex(TIME_OF_DAY_REGEX, 'Due time must be in 24-hour HH:MM format')
+      .optional()
+      .nullable(),
+    priority: z.enum(TASK_PRIORITIES).optional(),
+    assignedMemberId: z
+      .string()
+      .uuid('Assigned member must be a valid user UUID')
+      .optional()
+      .nullable(),
+    status: z.enum(['PENDING', 'CANCELLED', 'ARCHIVED']).optional(),
+  })
+  .strict();
+export type UpdateCareTaskInput = z.infer<typeof UpdateCareTaskSchema>;
+
+/**
+ * Validation for completing a care task (PRD §7.4, §8).
+ * Assignee, family members, or owner can mark a task complete.
+ */
+export const CompleteCareTaskSchema = z
+  .object({
+    notes: z
+      .string()
+      .trim()
+      .max(500, 'Completion notes cannot exceed 500 characters')
+      .optional()
+      .nullable(),
+  })
+  .strict();
+export type CompleteCareTaskInput = z.infer<typeof CompleteCareTaskSchema>;
+
+// ----------------------------------------------------------------------------
+// Phase 3 / Migration 005: Privacy & Grant Schemas
+// ----------------------------------------------------------------------------
+
+export const CreateMedicationGrantSchema = z
+  .object({
+    userId: z.string().uuid('Grantee must be a valid user UUID'),
+    grantLevel: z.enum(['VIEW', 'ADMINISTER', 'MANAGE']),
+    expiresAt: z.string().datetime().optional().nullable(),
+  })
+  .strict();
+export type CreateMedicationGrantInput = z.infer<typeof CreateMedicationGrantSchema>;
+
+export const CreateConsentRequestSchema = z
+  .object({
+    requestedGrantLevel: z.enum(['VIEW', 'ADMINISTER', 'MANAGE']).default('ADMINISTER'),
+    notes: z.string().trim().max(500, 'Request notes cannot exceed 500 characters').optional().nullable(),
+  })
+  .strict();
+export type CreateConsentRequestInput = z.infer<typeof CreateConsentRequestSchema>;
+
+export const RespondConsentRequestSchema = z
+  .object({
+    action: z.enum(['APPROVE', 'REJECT']),
+    responseNotes: z.string().trim().max(500, 'Response notes cannot exceed 500 characters').optional().nullable(),
+  })
+  .strict();
+export type RespondConsentRequestInput = z.infer<typeof RespondConsentRequestSchema>;

@@ -1,6 +1,38 @@
 @import "tailwindcss";
 
-/* Base typography using Inter */
+@theme {
+  --color-ivory: #F5F1E5;
+  --color-ivory-light: #FAF8F3;
+  --color-ivory-dark: #ECE5D5;
+
+  --color-forest: #073B2C;
+  --color-forest-dark: #04251C;
+  --color-forest-light: #0B4E3B;
+  --color-forest-surface: #0E3427;
+
+  --color-sage: #DDE5D1;
+  --color-sage-light: #F0F4E8;
+  --color-sage-dark: #C5D2B4;
+
+  --color-deep-teal: #0D6255;
+  --color-deep-teal-light: #127969;
+
+  --color-lime-accent: #DDF45B;
+  --color-lime-hover: #D1EA48;
+
+  --color-charcoal: #202521;
+  --color-charcoal-muted: #4F5A51;
+  --color-charcoal-subtle: #79877C;
+  --color-charcoal-light: #A3AFA6;
+
+  --font-serif: 'Newsreader', Georgia, Cambria, serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Base typography */
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  background-color: #FAF8F3;
+  color: #202521;
+  -webkit-font-smoothing: antialiased;
 }

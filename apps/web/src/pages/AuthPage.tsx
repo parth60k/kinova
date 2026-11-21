@@ -36,23 +36,23 @@ export default function AuthPage() {
 
   if (signUpSuccess) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 to-blue-50 px-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8 text-center">
-          <div className="w-16 h-16 bg-teal-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-teal-600" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F3] px-4 antialiased">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-[#DDE5D1] p-8 sm:p-10 text-center">
+          <div className="w-16 h-16 bg-[#EEF3E7] rounded-2xl flex items-center justify-center mx-auto mb-4 border border-[#DDE5D1]">
+            <svg className="w-8 h-8 text-[#073B2C]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" />
             </svg>
           </div>
-          <h2 className="text-xl font-semibold text-slate-800 mb-2">Check your email</h2>
-          <p className="text-slate-500 mb-6">
-            We sent a confirmation link to <span className="font-medium text-slate-700">{email}</span>.
+          <h2 className="font-serif text-2xl font-normal text-[#073B2C] mb-2">Check your email</h2>
+          <p className="text-xs text-[#57635A] mb-6 leading-relaxed">
+            We sent a confirmation link to <span className="font-semibold text-[#202521]">{email}</span>.
             Click the link to activate your account.
           </p>
           <button
             onClick={() => { setSignUpSuccess(false); setIsSignUp(false); }}
-            className="text-teal-600 hover:text-teal-700 font-medium text-sm"
+            className="text-[#073B2C] hover:underline font-bold text-xs"
           >
-            Back to sign in
+            &larr; Back to sign in
           </button>
         </div>
       </div>
@@ -60,26 +60,26 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 to-blue-50 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-[#FAF8F3] px-4 antialiased">
       <div className="w-full max-w-md">
-        {/* Logo */}
+        {/* Brand Logo & Editorial Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-teal-600 text-white text-2xl font-bold mb-4">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#DDF45B] text-[#073B2C] text-2xl font-bold mb-4 shadow-sm">
             K
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">Kinova</h1>
-          <p className="text-slate-500 mt-1">Family care coordination</p>
+          <h1 className="font-serif text-3xl font-normal text-[#073B2C] tracking-tight">Kinova</h1>
+          <p className="text-xs text-[#57635A] mt-1 font-medium">Family care coordination & medication privacy</p>
         </div>
 
-        {/* Form card */}
-        <div className="bg-white rounded-2xl shadow-lg p-8">
-          <h2 className="text-lg font-semibold text-slate-800 mb-6">
+        {/* Form Card */}
+        <div className="bg-white rounded-3xl shadow-sm border border-[#DDE5D1] p-8 sm:p-10">
+          <h2 className="font-serif text-xl font-normal text-[#073B2C] mb-6">
             {isSignUp ? 'Create an account' : 'Welcome back'}
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-[#57635A] mb-1.5">
                 Email address
               </label>
               <input
@@ -88,13 +88,13 @@ export default function AuthPage() {
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                className="w-full px-4 py-2.5 border border-[#DDE5D1] rounded-xl text-[#202521] placeholder:text-[#8A968D] bg-white focus:outline-none focus:ring-2 focus:ring-[#073B2C]/20 focus:border-[#073B2C] transition text-xs"
                 placeholder="you@example.com"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-[#57635A] mb-1.5">
                 Password
               </label>
               <input
@@ -104,13 +104,13 @@ export default function AuthPage() {
                 minLength={6}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                className="w-full px-4 py-2.5 border border-[#DDE5D1] rounded-xl text-[#202521] placeholder:text-[#8A968D] bg-white focus:outline-none focus:ring-2 focus:ring-[#073B2C]/20 focus:border-[#073B2C] transition text-xs"
                 placeholder="••••••••"
               />
             </div>
 
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl px-4 py-3">
                 {error}
               </div>
             )}
@@ -118,7 +118,7 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-medium rounded-xl transition focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
+              className="w-full py-2.5 bg-[#073B2C] hover:bg-[#0B4E3B] disabled:opacity-50 text-[#FAF8F3] font-bold text-xs rounded-xl transition shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#073B2C]/30"
             >
               {loading ? (
                 <span className="inline-flex items-center gap-2">
@@ -134,10 +134,11 @@ export default function AuthPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-6 pt-5 border-t border-[#DDE5D1]/60 text-center">
             <button
+              type="button"
               onClick={() => { setIsSignUp(!isSignUp); setError(null); }}
-              className="text-sm text-slate-500 hover:text-teal-600 transition"
+              className="text-xs font-medium text-[#57635A] hover:text-[#073B2C] transition cursor-pointer"
             >
               {isSignUp
                 ? 'Already have an account? Sign in'

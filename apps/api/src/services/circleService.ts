@@ -240,8 +240,10 @@ export async function getCircleDetails(
 
     // Pending transfer offer is ONLY visible to the designated proposed owner
     const transferRes = await pool.query(
-      `SELECT t.id, t.circle_id, t.current_owner_id, t.proposed_owner_id, t.status, t.expires_at, t.created_at
+      `SELECT t.id, t.circle_id, t.current_owner_id, t.proposed_owner_id, t.status, t.expires_at, t.created_at,
+              u.email AS proposed_email, u.display_name AS proposed_display_name
        FROM ownership_transfer_offers t
+       JOIN users u ON u.id = t.proposed_owner_id
        WHERE t.circle_id = $1 AND t.proposed_owner_id = $2 AND t.status = 'PENDING'`,
       [circle.id, callerUserId]
     );
@@ -256,6 +258,10 @@ export async function getCircleDetails(
         status: tr.status as OwnershipTransferStatus,
         expiresAt: tr.expires_at.toISOString ? tr.expires_at.toISOString() : String(tr.expires_at),
         createdAt: tr.created_at.toISOString ? tr.created_at.toISOString() : String(tr.created_at),
+        proposedOwner: {
+          email: tr.proposed_email,
+          displayName: tr.proposed_display_name,
+        },
       };
     } else {
       pendingTransfer = null;
@@ -271,6 +277,7 @@ export async function getCircleDetails(
   return {
     circle,
     myRole: callerRole,
+    myUserId: callerUserId,
     capabilities,
     members,
     pendingInvitations,

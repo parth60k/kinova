@@ -8,6 +8,8 @@ import membersRouter from './routes/members.js';
 import invitationsRouter from './routes/invitations.js';
 import transfersRouter from './routes/transfers.js';
 import authRouter from './routes/auth.js';
+import medicationsRouter from './routes/medications.js';
+import tasksRouter from './routes/tasks.js';
 
 const app = express();
 
@@ -31,6 +33,11 @@ app.use(cors({
       return callback(null, true);
     }
 
+    // In local development, dynamically permit localhost and 127.0.0.1 on any port (e.g. 5173, 5174)
+    if (!config.isProduction && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
     // Origin not in the explicitly configured list
     return callback(null, false);
   },
@@ -48,6 +55,8 @@ app.use(membersRouter);
 app.use(invitationsRouter);
 app.use(transfersRouter);
 app.use(authRouter);
+app.use(medicationsRouter);
+app.use(tasksRouter);
 
 // ---------------------------------------------------------------------------
 // 404 fallback

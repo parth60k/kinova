@@ -2,6 +2,7 @@ import { pool } from '../db/client.js';
 import {
   type OwnershipTransferOffer,
   type OwnershipTransferStatus,
+  type IncomingOwnershipTransfer,
 } from '@kinova/shared';
 
 export interface AcceptTransferResult {
@@ -620,3 +621,42 @@ export async function cancelOwnershipTransfer(
     client.release();
   }
 }
+
+/**
+ * Retrieves pending incoming ownership transfer offers addressed to the user.
+ * - Only pending, unexpired offers are returned.
+ * - Circle must be in ACTIVE status.
+ * - Caller must be the designated proposed_owner_id.
+ */
+export async function getIncomingOwnershipTransfers(
+  userId: string
+): Promise<IncomingOwnershipTransfer[]> {
+  const res = await pool.query(
+    `SELECT t.id, t.circle_id, t.current_owner_id, t.proposed_owner_id, t.status, t.expires_at, t.created_at,
+            c.name AS circle_name, c.recipient_name,
+            u.display_name AS current_owner_name, u.email AS current_owner_email
+     FROM ownership_transfer_offers t
+     JOIN circles c ON c.id = t.circle_id
+     JOIN users u ON u.id = t.current_owner_id
+     WHERE t.proposed_owner_id = $1
+       AND t.status = 'PENDING'
+       AND t.expires_at > NOW()
+       AND c.status = 'ACTIVE'
+     ORDER BY t.created_at DESC`,
+    [userId]
+  );
+
+  return res.rows.map((r) => ({
+    id: r.id,
+    circleId: r.circle_id,
+    circleName: r.circle_name,
+    recipientName: r.recipient_name,
+    currentOwnerId: r.current_owner_id,
+    currentOwnerName: r.current_owner_name || r.current_owner_email || 'Circle Owner',
+    proposedOwnerId: r.proposed_owner_id,
+    status: r.status as OwnershipTransferStatus,
+    expiresAt: r.expires_at.toISOString ? r.expires_at.toISOString() : String(r.expires_at),
+    createdAt: r.created_at.toISOString ? r.created_at.toISOString() : String(r.created_at),
+  }));
+}
+

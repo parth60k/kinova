@@ -179,10 +179,25 @@ export const AUDIT_ACTIONS = [
   'OWNERSHIP_TRANSFER_REJECTED',
   'OWNERSHIP_TRANSFER_CANCELLED',
   'OWNERSHIP_TRANSFER_EXPIRED',
+  'MEDICATION_SCHEDULE_CREATED',
+  'MEDICATION_SCHEDULE_UPDATED',
+  'MEDICATION_SCHEDULE_ARCHIVED',
+  'DOSE_CONFIRMED',
+  'TASK_CREATED',
+  'TASK_UPDATED',
+  'TASK_COMPLETED',
+  'TASK_ARCHIVED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export type AuditResourceType = 'circle' | 'member' | 'invitation' | 'ownership_transfer';
+export type AuditResourceType =
+  | 'circle'
+  | 'member'
+  | 'invitation'
+  | 'ownership_transfer'
+  | 'medication'
+  | 'dose'
+  | 'task';
 
 /**
  * Audit log entry.
@@ -231,6 +246,11 @@ export interface CircleCapabilities {
   canViewOwnAudit: boolean;
   canViewRecipientAudit: boolean;
   canEditCircle: boolean;
+  canManageMedications: boolean;
+  canViewMedications: boolean;
+  canConfirmDose: boolean;
+  canManageTasks: boolean;
+  canCompleteTask: boolean;
 }
 
 export interface CircleListItem {
@@ -253,6 +273,7 @@ export interface CircleListItem {
 export interface CircleDetailsResponse {
   circle: Circle;
   myRole: CircleRole;
+  myUserId?: string;
   capabilities: CircleCapabilities;
   members: CircleMemberSummary[];
   pendingInvitations?: CircleInvitation[];
@@ -268,3 +289,166 @@ export interface InvitationDetailsResponse {
   invitedEmail?: string;
   isExpired?: boolean;
 }
+
+export interface IncomingInvitation {
+  id: string;
+  circleId: string;
+  circleName: string;
+  recipientName: string;
+  role: InvitableRole;
+  status: InvitationStatus;
+  inviterName: string | null;
+  inviterDisplayName?: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface IncomingOwnershipTransfer {
+  id: string;
+  circleId: string;
+  circleName: string;
+  recipientName: string;
+  currentOwnerId: string;
+  currentOwnerName: string;
+  proposedOwnerId: string;
+  status: OwnershipTransferStatus;
+  expiresAt: string;
+  createdAt: string;
+}
+
+// ----------------------------------------------------------------------------
+// Phase 3: Medication Schedules & Dose Tracking Types (PRD §7.3, §8)
+// ----------------------------------------------------------------------------
+
+export type ScheduleStatus = 'ACTIVE' | 'ARCHIVED';
+
+// ----------------------------------------------------------------------------
+// Phase 3 / Migration 005: Privacy Tiers, Grants, and Autonomy
+// ----------------------------------------------------------------------------
+
+export const MEDICATION_PRIVACY_TIERS = ['STANDARD', 'RESTRICTED', 'PRIVATE'] as const;
+export type MedicationPrivacyTier = (typeof MEDICATION_PRIVACY_TIERS)[number];
+
+export const MEDICATION_GRANT_LEVELS = ['VIEW', 'ADMINISTER', 'MANAGE'] as const;
+export type MedicationGrantLevel = (typeof MEDICATION_GRANT_LEVELS)[number];
+
+export const GRANT_STATUSES = ['ACTIVE', 'REVOKED', 'EXPIRED', 'SUPERSEDED'] as const;
+export type GrantStatus = (typeof GRANT_STATUSES)[number];
+
+export const SCHEDULE_RECONCILIATION_STATUSES = [
+  'RECONCILED',
+  'PENDING_RECIPIENT_REVIEW',
+  'QUARANTINED_UNREGISTERED_RECIPIENT',
+  'AMBIGUOUS_RECIPIENT_QUARANTINED',
+] as const;
+export type ScheduleReconciliationStatus = (typeof SCHEDULE_RECONCILIATION_STATUSES)[number];
+
+export interface MedicationAccessGrant {
+  id: string;
+  circleId: string;
+  scheduleId: string;
+  userId: string;
+  grantLevel: MedicationGrantLevel;
+  status: GrantStatus;
+  grantedBy: string | null;
+  grantedAt: string;
+  expiresAt: string | null;
+  revokedBy?: string | null;
+  revokedAt?: string | null;
+  revocationReason?: string | null;
+  consentRequestId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MedicationConsentRequest {
+  id: string;
+  circleId: string;
+  scheduleId: string;
+  requesterUserId: string;
+  targetUserId: string;
+  requestedGrantLevel: MedicationGrantLevel;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
+  requestNotes?: string | null;
+  responseNotes?: string | null;
+  respondedAt?: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const DOSE_STATES = [
+  'SCHEDULED',
+  'REMINDED',
+  'UNCONFIRMED',
+  'TAKEN',
+  'SKIPPED',
+  'NEEDS_ASSISTANCE',
+  'CANCELLED',
+] as const;
+export type DoseState = (typeof DOSE_STATES)[number];
+
+export const CONFIRMABLE_DOSE_STATES = ['TAKEN', 'SKIPPED', 'NEEDS_ASSISTANCE'] as const;
+export type ConfirmableDoseState = (typeof CONFIRMABLE_DOSE_STATES)[number];
+
+export interface MedicationSchedule {
+  id: string;
+  circleId: string;
+  recipientUserId?: string | null;
+  name: string;
+  dosage: string;
+  frequency: string;
+  timesOfDay: string[]; // e.g. ["08:00", "20:00"]
+  instructions?: string | null;
+  assignedMemberId?: string | null;
+  assignedMemberName?: string | null;
+  startDate: string;
+  endDate?: string | null;
+  status: ScheduleStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DoseInstance {
+  id: string;
+  scheduleId: string;
+  circleId: string;
+  scheduledTime: string;
+  status: DoseState;
+  assignedMemberId?: string | null;
+  confirmedBy?: string | null;
+  confirmedAt?: string | null;
+  confirmationNotes?: string | null;
+  isOnBehalf?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ----------------------------------------------------------------------------
+// Phase 3: Care Tasks Types (PRD §7.4, §8)
+// ----------------------------------------------------------------------------
+
+export const TASK_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export const TASK_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'ARCHIVED'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export interface CareTask {
+  id: string;
+  circleId: string;
+  title: string;
+  description?: string | null;
+  dueDate: string;
+  dueTime?: string | null;
+  priority: TaskPriority;
+  assignedMemberId?: string | null;
+  assignedMemberName?: string | null;
+  status: TaskStatus;
+  completedBy?: string | null;
+  completedAt?: string | null;
+  completionNotes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+

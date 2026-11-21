@@ -5,6 +5,7 @@ import {
   type InvitationStatus,
   type CircleInvitation,
   type InvitationDetailsResponse,
+  type IncomingInvitation,
 } from '@kinova/shared';
 
 export interface CreateInvitationResult {
@@ -377,41 +378,83 @@ export async function getInvitationByToken(token: string): Promise<InvitationDet
 }
 
 /**
- * Accepts a circle invitation.
- * - Authenticated user required.
- * - Verifies verified email ownership (emailConfirmedAt present, normalized email matching).
- * - Lock hierarchy:
- *   1. Preliminary unlocked read to discover circle_id.
- *   2. Lock circle FOR UPDATE (must be ACTIVE).
- *   3. Lock invitation FOR UPDATE (must be PENDING, not expired).
- *   4. Check/lock circle_members FOR UPDATE (must not already be active member).
- *   5. Insert active membership.
- *   6. Update invitation status to ACCEPTED (rowCount === 1).
- *   7. Transactional audit log.
- *   8. Commit.
+ * Retrieves incoming pending invitations addressed to the authenticated user's email.
+ * - Only pending, unexpired invitations are returned.
+ * - Circle must be in ACTIVE status.
+ * - Sensitive token hashes are NEVER returned.
  */
-export async function acceptInvitation(
-  token: string,
+export async function getIncomingInvitations(userEmail: string): Promise<IncomingInvitation[]> {
+  const normalizedEmail = userEmail.trim().toLowerCase();
+
+  const res = await pool.query(
+    `SELECT
+       ci.id, ci.circle_id, ci.role, ci.status, ci.expires_at, ci.created_at,
+       c.name AS circle_name, c.recipient_name,
+       u.display_name AS inviter_name
+     FROM circle_invitations ci
+     JOIN circles c ON c.id = ci.circle_id
+     JOIN users u ON u.id = ci.invited_by
+     WHERE lower(ci.email) = $1
+       AND ci.status = 'PENDING'
+       AND ci.expires_at > NOW()
+       AND c.status = 'ACTIVE'
+     ORDER BY ci.created_at DESC`,
+    [normalizedEmail]
+  );
+
+  return res.rows.map((r) => ({
+    id: r.id,
+    circleId: r.circle_id,
+    circleName: r.circle_name,
+    recipientName: r.recipient_name,
+    role: r.role as InvitableRole,
+    status: r.status as InvitationStatus,
+    inviterName: r.inviter_name || 'Circle Owner',
+    inviterDisplayName: r.inviter_name || 'Circle Owner',
+    expiresAt: r.expires_at.toISOString ? r.expires_at.toISOString() : String(r.expires_at),
+    createdAt: r.created_at.toISOString ? r.created_at.toISOString() : String(r.created_at),
+  }));
+}
+
+/**
+ * Shared core implementation for accepting a circle invitation.
+ * Supports discovery either via public plaintext token OR via authenticated invitationId.
+ * Preserves 100% of the transactional lock hierarchy, email verification,
+ * single-use guarantee, and audit logging.
+ */
+async function executeAcceptInvitation(
+  target: { token?: string; invitationId?: string },
   userId: string,
   userEmail: string | null,
   isEmailVerified: boolean
 ): Promise<AcceptInvitationResult> {
-  const tokenHash = crypto.createHash('sha256').update(token.trim().toLowerCase()).digest('hex');
-
-  // Preliminary read to discover circle_id
   const client = await pool.connect();
   try {
-    const prelimRes = await client.query(
-      `SELECT id, circle_id FROM circle_invitations WHERE token_hash = $1`,
-      [tokenHash]
-    );
+    let prelimRes;
+    let tokenHash: string | null = null;
+
+    if (target.token) {
+      tokenHash = crypto.createHash('sha256').update(target.token.trim().toLowerCase()).digest('hex');
+      prelimRes = await client.query(
+        `SELECT id, circle_id FROM circle_invitations WHERE token_hash = $1`,
+        [tokenHash]
+      );
+    } else if (target.invitationId) {
+      prelimRes = await client.query(
+        `SELECT id, circle_id FROM circle_invitations WHERE id = $1`,
+        [target.invitationId]
+      );
+    } else {
+      throw new Error('Either token or invitationId must be provided');
+    }
 
     if (prelimRes.rows.length === 0) {
-      const err = new Error('Invalid or unknown invitation token');
+      const err = new Error('Invalid or unknown invitation');
       (err as unknown as { code: string }).code = 'INVITATION_NOT_FOUND';
       throw err;
     }
     const discoveredCircleId = prelimRes.rows[0].circle_id;
+    const invitationId = prelimRes.rows[0].id;
 
     await client.query('BEGIN');
 
@@ -435,13 +478,13 @@ export async function acceptInvitation(
     const inviteRes = await client.query(
       `SELECT id, circle_id, email, role, status, expires_at
        FROM circle_invitations
-       WHERE token_hash = $1
+       WHERE id = $1
        FOR UPDATE`,
-      [tokenHash]
+      [invitationId]
     );
 
     if (inviteRes.rows.length === 0) {
-      const err = new Error('Invalid or unknown invitation token');
+      const err = new Error('Invalid or unknown invitation');
       (err as unknown as { code: string }).code = 'INVITATION_NOT_FOUND';
       throw err;
     }
@@ -502,10 +545,12 @@ export async function acceptInvitation(
       throw err;
     }
 
-    // 4. Insert active membership
+    // 4. Insert or reactivate active membership
     const memberRes = await client.query(
       `INSERT INTO circle_members (circle_id, user_id, role, identity_type, status)
        VALUES ($1, $2, $3, 'STANDARD', 'ACTIVE')
+       ON CONFLICT (circle_id, user_id) DO UPDATE
+       SET role = EXCLUDED.role, status = 'ACTIVE', updated_at = NOW()
        RETURNING id, role`,
       [discoveredCircleId, userId, invite.role]
     );
@@ -555,28 +600,65 @@ export async function acceptInvitation(
 }
 
 /**
- * Rejects or declines an invitation using the plaintext token.
- * - Recipient action transitions status to 'REJECTED' (distinct from Owner 'REVOKED').
- * - Lock hierarchy: Circle (1) -> Invitation (2).
- * - Records INVITATION_REJECTED audit log with actor_id = null and actor_label = 'Recipient'.
+ * Accepts a circle invitation using the single-use token.
  */
-export async function rejectInvitation(token: string): Promise<{ success: boolean; message: string }> {
-  const tokenHash = crypto.createHash('sha256').update(token.trim().toLowerCase()).digest('hex');
+export async function acceptInvitation(
+  token: string,
+  userId: string,
+  userEmail: string | null,
+  isEmailVerified: boolean
+): Promise<AcceptInvitationResult> {
+  return executeAcceptInvitation({ token }, userId, userEmail, isEmailVerified);
+}
 
+/**
+ * Accepts a circle invitation by invitation ID for an authenticated recipient.
+ * Verifies email ownership and confirmed status.
+ */
+export async function acceptInvitationById(
+  invitationId: string,
+  userId: string,
+  userEmail: string | null,
+  isEmailVerified: boolean
+): Promise<AcceptInvitationResult> {
+  return executeAcceptInvitation({ invitationId }, userId, userEmail, isEmailVerified);
+}
+
+/**
+ * Shared core implementation for rejecting or declining an invitation.
+ * Supports rejection via public token OR authenticated decline by invitation ID.
+ */
+async function executeRejectInvitation(
+  target: { token?: string; invitationId?: string },
+  userId?: string | null,
+  userEmail?: string | null
+): Promise<{ success: boolean; message: string }> {
   const client = await pool.connect();
   try {
-    // Preliminary read to discover circle_id
-    const prelimRes = await client.query(
-      `SELECT id, circle_id FROM circle_invitations WHERE token_hash = $1`,
-      [tokenHash]
-    );
+    let prelimRes;
+
+    if (target.token) {
+      const tokenHash = crypto.createHash('sha256').update(target.token.trim().toLowerCase()).digest('hex');
+      prelimRes = await client.query(
+        `SELECT id, circle_id FROM circle_invitations WHERE token_hash = $1`,
+        [tokenHash]
+      );
+    } else if (target.invitationId) {
+      prelimRes = await client.query(
+        `SELECT id, circle_id FROM circle_invitations WHERE id = $1`,
+        [target.invitationId]
+      );
+    } else {
+      throw new Error('Either token or invitationId must be provided');
+    }
 
     if (prelimRes.rows.length === 0) {
-      const err = new Error('Invalid or unknown invitation token');
+      const err = new Error('Invalid or unknown invitation');
       (err as unknown as { code: string }).code = 'INVITATION_NOT_FOUND';
       throw err;
     }
     const discoveredCircleId = prelimRes.rows[0].circle_id;
+    const invitationId = prelimRes.rows[0].id;
 
     await client.query('BEGIN');
 
@@ -593,11 +675,11 @@ export async function rejectInvitation(token: string): Promise<{ success: boolea
 
     // 2. Lock Invitation FOR UPDATE
     const inviteRes = await client.query(
-      `SELECT id, circle_id, status, expires_at
+      `SELECT id, circle_id, email, status, expires_at
        FROM circle_invitations
-       WHERE token_hash = $1
+       WHERE id = $1
        FOR UPDATE`,
-      [tokenHash]
+      [invitationId]
     );
 
     if (inviteRes.rows.length === 0) {
@@ -608,11 +690,22 @@ export async function rejectInvitation(token: string): Promise<{ success: boolea
 
     const invite = inviteRes.rows[0];
 
+    // If declining by invitationId with userEmail, ensure the recipient matches
+    if (userEmail) {
+      const normalizedUserEmail = userEmail.trim().toLowerCase();
+      const normalizedInviteEmail = invite.email.trim().toLowerCase();
+      if (normalizedUserEmail !== normalizedInviteEmail) {
+        const err = new Error('You can only decline invitations addressed to your email');
+        (err as unknown as { code: string }).code = 'FORBIDDEN';
+        throw err;
+      }
+    }
+
     // Check expiry
     const isExpired = new Date(invite.expires_at).getTime() <= Date.now() || invite.status === 'EXPIRED';
     if (isExpired) {
       await client.query('ROLLBACK');
-      await markInvitationExpired(discoveredCircleId, invite.id, null, 'Recipient');
+      await markInvitationExpired(discoveredCircleId, invite.id, userId || null, userEmail || 'Recipient');
 
       const err = new Error('This invitation has expired');
       (err as unknown as { code: string }).code = 'INVITATION_EXPIRED';
@@ -636,12 +729,14 @@ export async function rejectInvitation(token: string): Promise<{ success: boolea
       throw new Error('Failed to update invitation status to REJECTED');
     }
 
-    // 4. Audit log with actor_id = null and actor_label = 'Recipient'
+    // 4. Audit log with actor_id and actor_label
     await client.query(
       `INSERT INTO audit_logs (circle_id, actor_id, actor_label, action, resource_type, resource_id, details)
-       VALUES ($1, NULL, 'Recipient', 'INVITATION_REJECTED', 'invitation', $2, $3)`,
+       VALUES ($1, $2, $3, 'INVITATION_REJECTED', 'invitation', $4, $5)`,
       [
         discoveredCircleId,
+        userId || null,
+        userEmail || 'Recipient',
         invite.id,
         JSON.stringify({
           changedFields: ['status'],
@@ -658,4 +753,23 @@ export async function rejectInvitation(token: string): Promise<{ success: boolea
   } finally {
     client.release();
   }
+}
+
+/**
+ * Rejects or declines an invitation using the plaintext token.
+ */
+export async function rejectInvitation(token: string): Promise<{ success: boolean; message: string }> {
+  return executeRejectInvitation({ token });
+}
+
+/**
+ * Rejects or declines an invitation by invitation ID for an authenticated recipient.
+ * Verifies email ownership.
+ */
+export async function rejectInvitationById(
+  invitationId: string,
+  userId: string,
+  userEmail: string | null
+): Promise<{ success: boolean; message: string }> {
+  return executeRejectInvitation({ invitationId }, userId, userEmail);
 }

@@ -108,6 +108,31 @@ export async function updateMemberRole(
 
     const updatedRow = updateRes.rows[0];
 
+    // 3b. If target member was proposed owner in a pending transfer offer and role is changed away from FAMILY_MEMBER, cancel the offer
+    if (target.user_id && newRole !== 'FAMILY_MEMBER') {
+      const pendingOffer = await client.query(
+        `SELECT id FROM ownership_transfer_offers
+         WHERE circle_id = $1 AND proposed_owner_id = $2 AND status = 'PENDING'
+         FOR UPDATE`,
+        [circleId, target.user_id]
+      );
+      if (pendingOffer.rows.length > 0) {
+        const offerId = pendingOffer.rows[0].id;
+        await client.query(
+          `UPDATE ownership_transfer_offers
+           SET status = 'CANCELLED', updated_at = NOW()
+           WHERE id = $1`,
+          [offerId]
+        );
+        const actorLabel = actorEmail || 'Owner';
+        await client.query(
+          `INSERT INTO audit_logs (circle_id, actor_id, actor_label, action, resource_type, resource_id, details)
+           VALUES ($1, $2, $3, 'OWNERSHIP_TRANSFER_CANCELLED', 'ownership_transfer', $4, $5)`,
+          [circleId, actorId, actorLabel, offerId, JSON.stringify({ changedFields: ['status'], reason: 'Proposed owner role changed to non-family member' })]
+        );
+      }
+    }
+
     // 4. Transactional audit log
     const actorLabel = actorEmail || 'Owner';
     await client.query(
@@ -230,6 +255,18 @@ export async function removeMember(
           `INSERT INTO audit_logs (circle_id, actor_id, actor_label, action, resource_type, resource_id, details)
            VALUES ($1, $2, $3, 'OWNERSHIP_TRANSFER_CANCELLED', 'ownership_transfer', $4, $5)`,
           [circleId, actorId, actorLabel, offerId, JSON.stringify({ changedFields: ['status'], reason: 'Proposed owner was removed' })]
+        );
+      }
+
+      // Revoke any pending invitations addressed to this user's email in this circle
+      const userRes = await client.query('SELECT email FROM users WHERE id = $1', [target.user_id]);
+      if (userRes.rows.length > 0 && userRes.rows[0].email) {
+        const email = userRes.rows[0].email.toLowerCase();
+        await client.query(
+          `UPDATE circle_invitations
+           SET status = 'REVOKED'
+           WHERE circle_id = $1 AND lower(email) = $2 AND status = 'PENDING'`,
+          [circleId, email]
         );
       }
     }

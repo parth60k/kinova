@@ -5,6 +5,7 @@ import {
   requireCirclePermission,
   requireActiveCircle,
 } from '../middleware/circle.js';
+import { getOrCreateAppUser } from '../services/userService.js';
 import {
   InitiateOwnershipTransferSchema,
   AcceptOwnershipTransferSchema,
@@ -16,10 +17,40 @@ import {
   acceptOwnershipTransfer,
   rejectOwnershipTransfer,
   cancelOwnershipTransfer,
+  getIncomingOwnershipTransfers,
 } from '../services/transferService.js';
 import { verifyAndConsumeReauthProof } from '../services/reauthService.js';
 
 const router = Router();
+
+/**
+ * GET /api/transfers/incoming (alias /api/ownership-transfers/incoming)
+ * Retrieves pending incoming ownership transfer offers addressed to the authenticated user.
+ * - Requires authentication.
+ * - Resolves internal app user ID.
+ * - Returns only pending, unexpired offers for active circles where caller is proposed owner.
+ */
+router.get(
+  ['/api/transfers/incoming', '/api/ownership-transfers/incoming'],
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const authUser = req.user!;
+      const appUser = await getOrCreateAppUser(authUser.id, authUser.email);
+      const transfers = await getIncomingOwnershipTransfers(appUser.id);
+      res.json({
+        success: true,
+        data: transfers,
+      });
+    } catch (err) {
+      console.error('GET /api/transfers/incoming error:', err);
+      res.status(500).json({
+        success: false,
+        error: { code: 'INTERNAL_ERROR', message: 'Failed to retrieve incoming ownership transfers' },
+      });
+    }
+  }
+);
 
 /**
  * POST /api/circles/:circleId/ownership-transfer
